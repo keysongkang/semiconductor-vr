@@ -148,10 +148,20 @@ export class Player {
     };
     this.vrCap = plane(1.75, .34, 1400, 272);
     this.vrCap.m.position.set(0, -.76, -1.5); this.vrCap.m.lookAt(0, 0, 0);
-    this.vrBtn = plane(1.2, .22, 1200, 220);
+    this.vrBtn = plane(1.5, .22, 1500, 220);
     this.vrBtn.m.position.set(0, -1.12, -1.3); this.vrBtn.m.lookAt(0, 0, 0);
-    this.vrButtons = ['이전', '재생', '다음', '나가기'];
+    this.vrNote = plane(1.5, .46, 1500, 460);                 // 카드보드 안내판 (시작 카운트다운 등)
+    this.vrNote.m.position.set(0, .12, -1.6); this.vrNote.m.lookAt(0, 0, 0); this.vrNote.m.visible = false;
+    this.vrActs = ['center', 'prev', 'play', 'next', 'exit'];      // 가운데(바로 아래)는 재생: 아래를 보기만 해도 다음 영상으로 넘어가지 않게
+    this.vrButtons = ['정면', '이전', '재생', '다음', '나가기'];
     this.hover = -1;
+    // 시선 커서: 바라보는 곳 한가운데의 작은 고리, 단추를 오래 보면 채워진다
+    const rc = document.createElement('canvas'); rc.width = rc.height = 128;
+    this.reticle = { c: rc, x: rc.getContext('2d'), t: new THREE.CanvasTexture(rc) };
+    this.reticle.m = new THREE.Mesh(new THREE.PlaneGeometry(.07, .07), new THREE.MeshBasicMaterial({ map: this.reticle.t, transparent: true, depthTest: false, toneMapped: false }));
+    this.reticle.m.renderOrder = 9; this.reticle.m.visible = false; this.scene.add(this.reticle.m);
+    for (const o of [this.vrCap.m, this.vrBtn.m, this.vrNote.m, this.reticle.m]) { o.layers.enable(1); o.layers.enable(2); }
+    this.dwell = 0; this.dwellLock = -1; this._drawReticle(0);
     this._drawButtons();
     this.ray = new THREE.Raycaster();
     const line = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -2)]);
@@ -173,28 +183,65 @@ export class Player {
     this.ray.ray.origin.setFromMatrixPosition(c.matrixWorld);
     this.ray.ray.direction.set(0, 0, -1).applyMatrix4(m);
     const h = this.ray.intersectObject(this.vrBtn.m)[0];
-    return h ? Math.min(3, Math.floor(h.uv.x * 4)) : -1;
+    return h ? Math.min(this.vrActs.length - 1, Math.floor(h.uv.x * this.vrActs.length)) : -1;
   }
 
-  _vrSelect(c) {
-    const i = this._hit(c);
-    if (i === 0) this.cb.onStep?.(-1);
-    else if (i === 2) this.cb.onStep?.(1);
-    else if (i === 3) this.renderer.xr.getSession()?.end();
+  // 카드보드: 시선 방향(화면 한가운데)이 가리키는 단추
+  _gazeHit(q) {
+    this.ray.ray.origin.set(0, 0, 0);
+    this.ray.ray.direction.set(0, 0, -1).applyQuaternion(q);
+    this.vrGroup.updateMatrixWorld();
+    const h = this.ray.intersectObject(this.vrBtn.m)[0];
+    return h ? Math.min(this.vrActs.length - 1, Math.floor(h.uv.x * this.vrActs.length)) : -1;
+  }
+
+  _act(i) {
+    const k = this.vrActs[i];
+    if (k === 'prev') this.cb.onStep?.(-1);
+    else if (k === 'next') this.cb.onStep?.(1);
+    else if (k === 'center') { this.gyroOff = undefined; this._note('정면을 다시 맞췄어요', 1500); }
+    else if (k === 'exit') { if (this.cardboard) this.exitCardboard(); else this.renderer.xr.getSession()?.end(); }
     else this.toggle();
   }
 
+  _drawReticle(p) {
+    const { x, c, t } = this.reticle;
+    x.clearRect(0, 0, c.width, c.height);
+    x.lineWidth = 10; x.strokeStyle = 'rgba(255,255,255,.95)';
+    x.beginPath(); x.arc(64, 64, p > 0 ? 44 : 14, 0, Math.PI * 2); x.stroke();
+    if (p > 0) { x.strokeStyle = '#FFD93D'; x.lineWidth = 16; x.beginPath(); x.arc(64, 64, 44, -Math.PI / 2, -Math.PI / 2 + p * Math.PI * 2); x.stroke(); }
+    t.needsUpdate = true;
+  }
+
+  _note(s, ms) {                                           // 카드보드 안 안내판
+    const { x, c, t, m } = this.vrNote;
+    x.clearRect(0, 0, c.width, c.height);
+    m.visible = !!s;
+    if (s) {
+      const lines = s.split('\n');
+      x.fillStyle = 'rgba(8,13,40,.88)'; x.beginPath(); x.roundRect(30, 20, c.width - 60, c.height - 40, 60); x.fill();
+      x.lineWidth = 6; x.strokeStyle = '#8FB2FF'; x.stroke();
+      x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      lines.forEach((l, i) => { x.font = (i ? '88px' : '104px') + ' Jua, sans-serif'; x.fillText(l, c.width / 2, c.height / 2 + (i - (lines.length - 1) / 2) * 140); });
+    }
+    t.needsUpdate = true;
+    clearTimeout(this._nt); if (s && ms) this._nt = setTimeout(() => this._note(''), ms);
+  }
+
+  _vrSelect(c) { const i = this._hit(c); if (i < 0) this.toggle(); else this._act(i); }
+
   _drawButtons() {
     const { x, c, t } = this.vrBtn;
-    this.vrButtons[1] = this.video.paused ? '재생' : '멈춤';
+    this.vrButtons[this.vrActs.indexOf('play')] = this.video.paused ? '재생' : '멈춤';
     x.clearRect(0, 0, c.width, c.height);
+    const n = this.vrButtons.length, w = c.width / n;
     this.vrButtons.forEach((s, i) => {
       x.fillStyle = i === this.hover ? '#FFD93D' : 'rgba(10,18,54,.86)';
-      x.beginPath(); x.roundRect(i * 300 + 14, 24, 272, 172, 60); x.fill();
+      x.beginPath(); x.roundRect(i * w + 14, 24, w - 28, 172, 60); x.fill();
       x.lineWidth = 6; x.strokeStyle = '#8FB2FF'; x.stroke();
       x.fillStyle = i === this.hover ? '#16203F' : '#fff';
-      x.font = '84px Jua, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-      x.fillText(s, i * 300 + 150, 116);
+      x.font = '76px Jua, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.fillText(s, i * w + w / 2, 116);
     });
     t.needsUpdate = true;
   }
@@ -239,7 +286,7 @@ export class Player {
       this.tLat = Math.max(-80, Math.min(80, this.tLat));
     });
     const up = e => { pts.delete(e.pointerId); pinch = 0; if (!pts.size) vp.classList.remove('drag'); };
-    vp.addEventListener('pointerup', e => { up(e); if (moved < 6 && !this.cardboard) this.toggle(); });
+    vp.addEventListener('pointerup', e => { up(e); if (this.cardboard) this._cardTap(); else if (moved < 6) this.toggle(); });
     vp.addEventListener('pointercancel', up);
     vp.addEventListener('wheel', e => { if (e.ctrlKey || document.fullscreenElement) { e.preventDefault(); this.zoom(e.deltaY * .04); } }, { passive: false });
     vp.addEventListener('keydown', e => {
@@ -386,18 +433,49 @@ export class Player {
     if (!(await this.toggleGyro(true))) return;
     this.cardboard = true;
     this._stereo(true);
-    this._source(this.video.currentTime, true);
+    const v = this.video, t = v.currentTime;
+    this._source(t, true);                                  // 사용자의 손짓 안에서 한 번 재생해 두어야 나중에 자동 재생이 됨
+    v.addEventListener('playing', () => { if (this.cbStart) v.pause(); }, { once: true });
     this.root.classList.add('card');
     this.el.exit.hidden = false;
+    this.vrGroup.visible = true;
+    this.vrCap.m.position.set(0, -.42, -1.5); this.vrCap.m.lookAt(0, 0, 0);   // 카드보드에서는 자막을 조금 위로
+    this.reticle.m.visible = true;
+    await document.fonts?.load('60px Jua', '자막').catch(() => {});
+    this._drawButtons(); this._drawCap(this.el.cap.textContent);
+    this.cbStart = performance.now() + 5000;                // 5초 동안 카드보드에 끼울 시간
+    this._cdLast = -1;
     try { await this.root.requestFullscreen?.(); await screen.orientation?.lock?.('landscape'); } catch { /* iOS 등 */ }
     this._resize();
+  }
+
+  _countdown(now) {
+    if (!this.cbStart) return;
+    const left = Math.ceil((this.cbStart - now) / 1000);
+    if (left > 0) {
+      if (left !== this._cdLast) { this._cdLast = left; this._note(`휴대폰을 카드보드에 끼워 주세요\n${left}초 뒤에 시작해요`); }
+      return;
+    }
+    this.cbStart = 0;
+    this.gyroOff = undefined;                               // 지금 바라보는 곳이 정면
+    this._note('아래를 보면 단추가 있어요 · 바라보면 눌려요', 3500);
+    this.video.play().catch(() => this._note('화면을 한 번 톡 눌러 주세요'));
+  }
+
+  _cardTap() {
+    if (this.cbStart) { this.cbStart = performance.now(); return; }   // 카운트다운 건너뛰기
+    if (this.hover >= 0) this._act(this.hover); else this.toggle();
   }
 
   exitCardboard() {
     if (!this.cardboard) return;
     this.cardboard = false;
+    this.cbStart = 0;
     this.root.classList.remove('card');
     this.el.exit.hidden = true;
+    this.vrGroup.visible = false; this.reticle.m.visible = false; this._note('');
+    this.vrGroup.rotation.y = 0; this.hover = -1;
+    this.vrCap.m.position.set(0, -.76, -1.5); this.vrCap.m.lookAt(0, 0, 0);
     const t = this.video.currentTime, p = !this.video.paused;
     this._stereo(false);
     this._source(t, p);
@@ -424,6 +502,23 @@ export class Player {
     if (!(this.gyro && this._gyroQuat(q))) q.setFromEuler(new THREE.Euler(this.lat * DEG, -this.lon * DEG, 0, 'YXZ'));
     this.camera.quaternion.copy(q);
     if (this.cardboard) {
+      const now = performance.now(), dt = Math.min(.1, (now - (this._lt || now)) / 1000); this._lt = now;
+      this._countdown(now);
+      const f = new THREE.Vector3(0, 0, -1).applyQuaternion(q);
+      const yaw = Math.atan2(-f.x, -f.z), pitch = Math.asin(Math.max(-1, Math.min(1, f.y)));
+      if (pitch > -.38) {                                    // 앞을 볼 때는 자막·단추가 고개를 따라오고, 아래를 보면 멈춘다
+        let d = yaw - this.vrGroup.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d));
+        this.vrGroup.rotation.y += d * Math.min(1, dt * 3);
+      }
+      const h = this.cbStart ? -1 : this._gazeHit(q);
+      if (h !== this.hover) { this.hover = h; this.dwell = 0; this._drawButtons(); }
+      if (h < 0) this.dwellLock = -1;
+      if (h >= 0 && h !== this.dwellLock) {
+        this.dwell += dt / 2;
+        if (this.dwell >= 1) { this.dwell = 0; this.dwellLock = h; this._act(h); }
+      } else this.dwell = 0;
+      this._drawReticle(this.dwell);
+      this.reticle.m.position.copy(f).multiplyScalar(1.2); this.reticle.m.quaternion.copy(q);
       const s = r.getSize(new THREE.Vector2()), w = s.x / 2;
       r.setScissorTest(true);
       [this.camL, this.camR].forEach((c, i) => {
