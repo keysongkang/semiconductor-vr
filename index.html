@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>모래알의 대모험 | VR로 떠나는 반도체 8대 공정</title>
+<meta name="description" content="중학생을 위한 반도체 8대 공정 360도 VR 영상. 모래알이 반도체가 되기까지 여덟 역을 탐험해요.">
+<meta name="theme-color" content="#0b1440">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect x='5' y='6' width='22' height='20' rx='6' fill='%23f4f7ff'/><rect x='8' y='10' width='16' height='11' rx='4' fill='%2318213f'/><ellipse cx='13' cy='15' rx='2' ry='2.6' fill='%236ef3ff'/><ellipse cx='19' cy='15' rx='2' ry='2.6' fill='%236ef3ff'/></svg>">
+<link rel="preload" href="fonts/Jua.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<a class="skip" href="#main">본문으로 바로 가기</a>
+<header class="top">
+  <a class="logo" href="#/"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="5" y="6" width="22" height="20" rx="6" fill="#f4f7ff"/><rect x="8" y="10" width="16" height="11" rx="4" fill="#18213f"/><ellipse cx="13" cy="15" rx="2" ry="2.6" fill="#6ef3ff"/><ellipse cx="19" cy="15" rx="2" ry="2.6" fill="#6ef3ff"/></svg>모래알의 대모험</a>
+  <nav aria-label="주요 메뉴"><a href="#/">공정 지도</a><a href="#how">보는 방법</a><a href="#teacher">선생님께</a></nav>
+</header>
+
+<main id="main">
+  <!-- 첫 화면 -->
+  <div id="home">
+    <section class="hero">
+      <div class="pano" aria-hidden="true"></div>
+      <div class="hero-in">
+        <h1>모래알의 대모험</h1>
+        <p class="lead">바닷가 모래 한 줌이 스마트폰 속 반도체가 되기까지.<br>360° 영상 속으로 들어가 여덟 공정을 직접 둘러보세요.</p>
+        <div class="cta"><a class="btn" id="start" href="#/1">1번 역에서 출발</a><a class="btn ghost" href="#how">어떻게 보나요?</a></div>
+      </div>
+    </section>
+
+    <section class="wrap" aria-labelledby="mapH">
+      <div class="map-head">
+        <h2 id="mapH">반도체 8대 공정 지도</h2>
+        <div class="prog"><div id="progress" aria-hidden="true"></div><span id="progText"></span><button class="btn small" id="certBtn" hidden>인증서 받기</button></div>
+      </div>
+      <ol id="stations" class="stations"></ol>
+    </section>
+
+    <section class="wrap how" id="how" aria-labelledby="howH">
+      <h2 id="howH">이렇게 보세요</h2>
+      <div class="ways">
+        <div><svg viewBox="0 0 64 48" aria-hidden="true"><rect x="8" y="4" width="48" height="32" rx="4"/><path d="M22 44h20M32 36v8"/><path class="a" d="M22 20h20M26 15l-5 5 5 5M38 15l5 5-5 5"/></svg><h3>컴퓨터, 전자칠판</h3><p>화면을 마우스나 손가락으로 끌어서 둘러봐요. 키보드 방향키도 쓸 수 있어요.</p></div>
+        <div><svg viewBox="0 0 64 48" aria-hidden="true"><rect x="22" y="3" width="20" height="42" rx="4" transform="rotate(14 32 24)"/><path class="a" d="M8 18c-3 5-3 9 0 13M56 18c3 5 3 9 0 13"/></svg><h3>스마트폰, 태블릿</h3><p>'기울여 보기'를 누르고 기기를 움직이면 그 방향이 보여요.</p></div>
+        <div><svg viewBox="0 0 64 48" aria-hidden="true"><path d="M8 14h48v24H42l-5-8H27l-5 8H8z"/><circle cx="20" cy="24" r="5" class="a"/><circle cx="44" cy="24" r="5" class="a"/></svg><h3>카드보드 안경</h3><p>'카드보드'를 누르고 스마트폰을 가로로 끼우면 양쪽 눈에 다른 그림이 보여 입체로 느껴져요.</p></div>
+        <div><svg viewBox="0 0 64 48" aria-hidden="true"><rect x="10" y="14" width="44" height="22" rx="9"/><path d="M10 22c-6 0-6 8 0 8M54 22c6 0 6 8 0 8M18 14c4-8 24-8 28 0"/><path class="a" d="M22 25h8M34 25h8"/></svg><h3>VR 헤드셋</h3><p>헤드셋 브라우저에서 이 페이지를 열고 'VR로 보기'를 눌러요. 입체 360°로 재생돼요.</p></div>
+      </div>
+      <div class="where">
+        <h3>영상 속에서 찾아보세요</h3>
+        <dl><div><dt>정면</dt><dd>공정이 펼쳐지는 무대</dd></div><div><dt>왼쪽</dt><dd>생활 속 비유(장비 편에서는 핵심 부품)</dd></div><div><dt>오른쪽</dt><dd>무엇을, 왜 하는지 알려 주는 설명판</dd></div><div><dt>뒤쪽</dt><dd>지금 몇 번째인지 보여 주는 공정 지도</dd></div></dl>
+      </div>
+    </section>
+
+    <section class="wrap teacher" id="teacher" aria-labelledby="tH">
+      <h2 id="tH">선생님께</h2>
+      <div class="t-grid">
+        <div><h3>45분 수업 예시</h3>
+          <ol><li><b>5분</b> 스마트폰 속 반도체 이야기로 열기</li><li><b>20분</b> 공정마다 원리 영상(약 30초)과 실제 장비 영상(약 30초) 보고 퀴즈 풀기. 영상은 모두 합쳐 약 8분</li><li><b>12분</b> 모둠 활동: 공정 카드 순서 맞추기, 새로운 비유 만들기</li><li><b>8분</b> 발표하고 인증서 받기</li></ol></div>
+        <div><h3>안전하게 사용하기</h3>
+          <ul><li>헤드셋과 카드보드는 앉아서, 한 번에 10분 이내로 사용해 주세요.</li><li>카메라가 움직이지 않도록 만들어 멀미를 줄였지만, 어지러우면 바로 멈추게 해 주세요.</li><li>헤드셋 제조사의 사용 나이와 안전 안내를 먼저 확인해 주세요.</li></ul></div>
+        <div><h3>영상에서 단순하게 나타낸 점</h3>
+          <ul><li>크기, 색깔, 시간은 이해하기 쉽게 바꾸었어요. 원자와 막의 실제 비율과 다릅니다.</li><li>실제 공장에서는 산화, 포토, 식각, 증착, 이온주입, 배선을 한 번씩만 하지 않고 여러 번 되풀이해요.</li><li>장비 편은 속이 보이도록 겉을 잘라 냈고, 특정 회사 제품이 아닌 일반적인 구조를 나타냈어요. 실제 장비는 닫혀 있고 더 크고 복잡해요.</li>
+            <li>노광기는 렌즈를 쓰는 방식으로 그렸어요. 최신 극자외선(EUV) 노광기는 렌즈 대신 거울을 쓰고 진공 속에서 움직여요.</li>
+            <li>포토 공정은 빛을 받은 곳이 씻겨 나가는 방식(양성 감광액)으로 그렸어요.</li></ul></div>
+      </div>
+      <p class="foot-note">학습 기록은 이 기기의 브라우저에만 저장됩니다. <button id="reset" class="link">도장 지우기</button></p>
+    </section>
+  </div>
+
+  <!-- 공정 화면 -->
+  <div id="station" hidden>
+    <nav id="pills" class="pills" aria-label="공정 선택"></nav>
+    <nav id="modes" class="modes" aria-label="영상 종류" hidden><a id="mEp" href="#/1">원리 보기</a><a id="mEq" href="#/1/eq">실제 장비 보기</a></nav>
+    <div class="stage-wrap">
+      <div id="player" class="player"></div>
+      <div id="endcard" class="endcard" hidden><p>이 공정의 탐험이 끝났어요!</p><div><button class="btn" id="endQuiz">퀴즈 풀고 도장 받기</button><a class="btn ghost" id="endNext" href="#/">다음 역</a><button class="btn ghost" id="endReplay">다시 보기</button></div></div>
+    </div>
+    <div class="wrap st-info">
+      <div class="st-head"><h1 id="sTitle"></h1><p id="sTag"></p></div>
+      <div class="cols">
+        <div class="col">
+          <section class="card ana"><h2>이렇게 생각해 봐! <em id="anaT"></em></h2><p id="ana"></p></section>
+          <section class="card two"><div><h3>무엇을 할까요?</h3><p id="what"></p></div><div><h3>왜 필요할까요?</h3><p id="why"></p></div></section>
+          <section class="card eqc" id="eqCard" hidden><h2>실제 장비: <span id="eqName"></span></h2><p id="eqWhat"></p><dl id="eqParts" class="words parts"></dl><a class="btn small" id="eqGo" href="#/1/eq"></a></section>
+          <section class="card"><h2>꼭 기억할 낱말</h2><dl id="words" class="words"></dl></section>
+        </div>
+        <div class="col">
+          <section class="card quiz" id="quizBox"><h2>도장 퀴즈</h2><p id="stampState"></p><div id="quiz"></div></section>
+          <details class="card script"><summary>해설 글로 읽기</summary><ol id="script"></ol></details>
+        </div>
+      </div>
+      <nav class="pn" aria-label="이전, 다음 공정"><a class="btn ghost" id="prev" href="#/"></a><a class="btn" id="next" href="#/"></a></nav>
+    </div>
+  </div>
+</main>
+
+<footer class="bottom"><p>영상: Blender로 제작. 글꼴: Jua(SIL OFL). 360° 재생: three.js(MIT). 해설: AI 합성 음성.</p></footer>
+
+<dialog id="cert" aria-label="인증서">
+  <label>이름 <input id="certName" maxlength="12" autocomplete="off" placeholder="이름을 적어요"></label>
+  <canvas id="certCv" width="1600" height="1040"></canvas>
+  <div><button class="btn" id="certSave">그림으로 저장</button><button class="btn ghost" id="certClose">닫기</button></div>
+</dialog>
+<div id="toast" role="status"></div>
+<noscript>이 페이지를 보려면 자바스크립트가 필요해요.</noscript>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
