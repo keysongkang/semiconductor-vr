@@ -1,0 +1,10 @@
+{
+  "name": "모래알의 대모험: 반도체 8대 공정 VR",
+  "short_name": "반도체 VR",
+  "start_url": "./?join",
+  "scope": "./",
+  "display": "fullscreen",
+  "background_color": "#0b1440",
+  "theme_color": "#0b1440",
+  "icons": [{ "src": "img/icon-512.png", "sizes": "512x512", "type": "image/png" }, { "src": "img/icon-180.png", "sizes": "180x180", "type": "image/png" }]
+}

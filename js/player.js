@@ -73,7 +73,7 @@ export class Player {
     E.card.onclick = () => this.enterCardboard();
     E.exit.onclick = () => this.exitCardboard();
     this.root.querySelectorAll('[data-look]').forEach(b => b.onclick = () => this.look(+b.dataset.look));
-    document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && this.cardboard) this.exitCardboard(); });
+    document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && this.cardboard && !this.studentCard) this.exitCardboard(); });
     const mobile = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
     if (mobile && 'DeviceOrientationEvent' in window) { E.gyro.hidden = false; E.card.hidden = false; }
     navigator.xr?.isSessionSupported?.('immersive-vr').then(ok => { E.vr.hidden = !ok; if (ok) this.cb.onVR?.(); }).catch(() => {});
@@ -188,6 +188,7 @@ export class Player {
 
   // 카드보드: 시선 방향(화면 한가운데)이 가리키는 단추
   _gazeHit(q) {
+    if (!this.vrBtn.m.visible) return -1;
     this.ray.ray.origin.set(0, 0, 0);
     this.ray.ray.direction.set(0, 0, -1).applyQuaternion(q);
     this.vrGroup.updateMatrixWorld();
@@ -201,6 +202,7 @@ export class Player {
     if (k === 'prev') this.cb.onStep?.(-1);
     else if (k === 'next') this.cb.onStep?.(1);
     else if (k === 'center') { this.gyroOff = undefined; this._note('정면을 다시 맞췄어요', 1500); }
+    else if (k === 'exit' && this.studentCard) this._note('수업 중에는 선생님이 화면을 바꿔 줘요', 1800);
     else if (k === 'exit') { if (this.cardboard) this.exitCardboard(); else this.renderer.xr.getSession()?.end(); }
     else this.toggle();
   }
@@ -312,6 +314,7 @@ export class Player {
   }
 
   async _askGyro() {
+    if (window.__gyroOK) return true;                      // 수업 참여 때 이미 허락받음
     const D = window.DeviceOrientationEvent;
     if (D?.requestPermission) { try { return (await D.requestPermission()) === 'granted'; } catch { return false; } }
     return !!D;
@@ -366,8 +369,14 @@ export class Player {
     if (play) this.play();
   }
 
-  play() { return this.video.play().catch(() => this._state()); }
+  play() {
+    return this.video.play().catch(() => {
+      if (this.studentCard && !this.video.muted) { this.video.muted = true; this.root.classList.add('muted'); return this.video.play().catch(() => this._state()); }   // 자동 재생이 막히면 소리 없이라도 이어서
+      this._state();
+    });
+  }
   toggle() {
+    if (this.locked && this.video.paused && this.followPlay) { this.play(); return; }   // 선생님이 재생 중인데 이 기기만 멈춰 있으면 재생
     if (this.locked) { if (this.cardboard) this._note('선생님이 영상을 조작하고 있어요', 1500); else this._msg('선생님이 영상을 조작하고 있어요', 1500); return; }
     if (this.video.ended) this.video.currentTime = 0;
     this.video.paused ? this.play() : this.video.pause();
@@ -454,6 +463,23 @@ export class Player {
     this._resize();
   }
 
+  // 수업 모드: 이미 전체화면·센서 권한이 있으니 기다림 없이 바로 카드보드로
+  async cardboardNow() {
+    if (this.cardboard) return;
+    if (!(await this.toggleGyro(true))) return;
+    this.cardboard = true; this.studentCard = true;
+    this.vrBtn.m.visible = false;                          // 학생 카드보드: 누를 것 없음 (선생님이 조작)
+    this._stereo(true);
+    this._source(this.video.currentTime, false);
+    this.root.classList.add('card');
+    this.vrGroup.visible = true;
+    this.vrCap.m.position.set(0, -.42, -1.5); this.vrCap.m.lookAt(0, 0, 0);
+    this.reticle.m.visible = false;
+    this.cbStart = 0; this.gyroOff = undefined;
+    this._drawButtons(); this._drawCap(this.el.cap.textContent);
+    this._resize();
+  }
+
   _countdown(now) {
     if (!this.cbStart) return;
     const left = Math.ceil((this.cbStart - now) / 1000);
@@ -468,6 +494,7 @@ export class Player {
   }
 
   _cardTap() {
+    if (this.studentCard) { if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); return; }
     if (this.cbStart) { this.cbStart = performance.now(); return; }   // 카운트다운 건너뛰기
     if (this.hover >= 0) this._act(this.hover); else this.toggle();
   }

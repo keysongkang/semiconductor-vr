@@ -2,6 +2,7 @@
 // 공개 MQTT 중계 서버(WebSocket, https와 같은 방식)를 거친다. 기기끼리 직접 잇지 않으므로
 // 공유기의 기기 간 차단(AP 격리)이나 NAT와 상관없이 연결된다. 영상은 각자 기기에서 재생하고 "상태"만 주고받는다.
 // 선생님: ?teacher 또는 '선생님께'의 [수업 모드 시작]   학생: ?room=1234 (QR) 또는 ?join
+import { CardTest } from './cardtest.js';
 const BROKERS = ['wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081'];
 const ROOT = 'sand-adventure-vr/k7q2/';
 const $ = s => document.querySelector(s);
@@ -136,7 +137,8 @@ function endTeacher() {
 }
 
 // ============================================================ 학생
-const S = { c: null, id: uid(), code: '', name: '', last: null, ended: false, ok: false };
+const MOBILE = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const S = { card: false, test: null, perm: Promise.resolve(false), c: null, id: uid(), code: '', name: '', last: null, ended: false, ok: false };
 
 function joinDialog(code = '') {
   if ($('#cls-join')) return;
@@ -155,6 +157,11 @@ function joinDialog(code = '') {
   d.querySelector('form').onsubmit = e => {
     e.preventDefault();
     S.code = String(new FormData(e.target).get('code')).trim();
+    // 이 한 번의 눌림 안에서 전체화면 · 가로 고정 · 기울기 센서 권한을 모두 받는다 (브라우저는 눌린 순간에만 허락)
+    try { document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })?.then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {}); } catch { /* iPhone 등 */ }
+    const D = window.DeviceOrientationEvent;
+    S.perm = !MOBILE ? Promise.resolve(false) : D?.requestPermission ? D.requestPermission().then(x => x === 'granted').catch(() => false) : Promise.resolve(!!D);
+    S.perm.then(ok => { window.__gyroOK = ok; S.card = ok; document.body.classList.toggle('cls-card', ok); });
     d.remove();
     const v = player()?.video;                          // 이 눌림으로 재생 권한을 미리 얻어 둔다 (iPhone)
     if (v && v.paused) v.play().then(() => { if (!S.last?.playing) v.pause(); }).catch(() => {});
@@ -164,11 +171,18 @@ function joinDialog(code = '') {
   if (!code) d.querySelector('[name=code]').focus();
 }
 
-function waiting(on, h = '연결됐어요!', sub = '선생님이 영상을 고를 때까지 기다려 주세요') {   // 선생님이 영상을 고르기 전 / 영상 밖에 있을 때
-  let w = $('#cls-wait');
-  if (on && !w) { w = el('<div id="cls-wait" class="cls-entry"><div class="cls-card"><div class="cls-logo">모래알의 대모험</div><h2></h2><p class="cls-sub"></p></div></div>'); document.body.appendChild(w); }
-  if (on) { w.querySelector('h2').textContent = h; w.querySelector('.cls-sub').textContent = sub; }
-  if (!on && w) w.remove();
+function waiting(on, h = '연결됐어요!', sub = '선생님이 영상을 고를 때까지 기다려 주세요') {   // 선생님이 영상을 고르기 전 / 영상 밖에 있을 때: 시험용 VR
+  let host = $('#cls-test');
+  if (on && !host) {
+    host = el('<div id="cls-test" class="ct"></div>');
+    document.body.appendChild(host);
+    S.test = new CardTest(host);
+    host.addEventListener('pointerup', () => { if (S.card && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); });
+    S.perm.then(ok => { if (ok) S.test.enterCardboard(true); });
+  }
+  if (!host) return;
+  if (on) { S.test.setMessage(h, sub); if (host.hidden) { host.hidden = false; const pl = player(); pl?.video?.pause(); } }
+  else host.hidden = true;
 }
 
 async function connectStudent() {
@@ -229,7 +243,9 @@ function apply(m) {
   if (!v || !onStation() || v.readyState < 1) return;
   const target = m.t + (m.playing ? .25 : 0);
   if (Math.abs(v.currentTime - target) > (m.playing ? 1.2 : .4)) v.currentTime = target;
-  if (m.playing && v.paused) v.play().catch(needTap);
+  if (S.card && !pl.cardboard) pl.cardboardNow();      // 선생님이 영상을 고르면 그대로 카드보드 화면으로
+  pl.followPlay = m.playing;
+  if (m.playing && v.paused) { if (S.card) pl.play(); else v.play().catch(needTap); }
   else if (!m.playing && !v.paused) v.pause();
 }
 

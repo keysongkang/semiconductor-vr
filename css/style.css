@@ -241,3 +241,15 @@ dialog canvas { width: 100%; height: auto; margin: 14px 0; border-radius: 16px; 
 .cls-entry { grid-template-columns: minmax(0, 1fr); justify-items: center; }
 .cls-entry .cls-card, .cls-card input { box-sizing: border-box; min-width: 0; }
 .cls-card input { width: 100%; }
+/* 시험용 VR (기다리는 동안) · 학생 카드보드 */
+.ct { position: fixed; inset: 0; z-index: 68; background: #050a24; touch-action: none; }
+.ct[hidden] { display: none; }
+.ct-vp { position: absolute; inset: 0; } .ct-vp canvas { width: 100%; height: 100%; display: block; }
+.ct-top { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); text-align: center; color: #fff; background: rgba(8,13,40,.8); border-radius: 18px; padding: 10px 20px; width: max-content; max-width: calc(100vw - 32px); }
+.ct-top b { display: block; font: 24px var(--head); } .ct-top span { font-size: 15px; color: #c9d6ff; }
+.ct-bar { position: absolute; bottom: 22px; left: 0; right: 0; display: flex; justify-content: center; gap: 10px; }
+.ct-bar button, .ct-exit { border: 0; border-radius: 999px; padding: 12px 20px; font: 18px var(--head); background: #fff; color: var(--ink); }
+.ct-exit { position: absolute; right: 12px; top: 12px; opacity: .75; }
+.ct.card .ct-top, .ct.card .ct-bar { display: none; }
+.cls-student .player.card { position: fixed; inset: 0; z-index: 60; height: auto; border: 0; border-radius: 0; }
+.cls-student .p-exit, .cls-card #cls-badge, .cls-card .cls-tap { display: none !important; }
