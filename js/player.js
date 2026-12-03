@@ -197,6 +197,7 @@ export class Player {
 
   _act(i) {
     const k = this.vrActs[i];
+    if (this.locked && (k === 'prev' || k === 'next' || k === 'play')) { this._note('선생님이 영상을 조작하고 있어요', 1500); return; }
     if (k === 'prev') this.cb.onStep?.(-1);
     else if (k === 'next') this.cb.onStep?.(1);
     else if (k === 'center') { this.gyroOff = undefined; this._note('정면을 다시 맞췄어요', 1500); }
@@ -366,7 +367,11 @@ export class Player {
   }
 
   play() { return this.video.play().catch(() => this._state()); }
-  toggle() { if (this.video.ended) this.video.currentTime = 0; this.video.paused ? this.play() : this.video.pause(); }
+  toggle() {
+    if (this.locked) { if (this.cardboard) this._note('선생님이 영상을 조작하고 있어요', 1500); else this._msg('선생님이 영상을 조작하고 있어요', 1500); return; }
+    if (this.video.ended) this.video.currentTime = 0;
+    this.video.paused ? this.play() : this.video.pause();
+  }
   stop() { this.video.pause(); if (this.gyro) this.toggleGyro(false); }
 
   _state() {

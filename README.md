@@ -6,3 +6,5 @@
 - 전남대학교 신소재공학부
 
 사용한 것: 글꼴 Jua(SIL OFL 1.1, `fonts/Jua-OFL.txt`), three.js(MIT, `lib/LICENSE`).
+
+사용한 것(추가): PeerJS(MIT), qrcode-generator(MIT) — `lib/LICENSE.thirdparty.txt`

@@ -1,5 +1,7 @@
 import { DATA } from './data.js';
 import { Player } from './player.js';
+import './class.js';
+import './wake.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
