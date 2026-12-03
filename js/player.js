@@ -453,7 +453,7 @@ export class Player {
     this.root.classList.add('card');
     this.el.exit.hidden = false;
     this.vrGroup.visible = true;
-    this.vrCap.m.position.set(0, -.42, -1.5); this.vrCap.m.lookAt(0, 0, 0);   // 카드보드에서는 자막을 조금 위로
+    this.vrCap.m.position.set(0, -.62, -1.5); this.vrCap.m.lookAt(0, 0, 0);   // 카드보드에서는 자막을 조금 위로
     this.reticle.m.visible = true;
     await document.fonts?.load('60px Jua', '자막').catch(() => {});
     this._drawButtons(); this._drawCap(this.el.cap.textContent);
@@ -473,7 +473,7 @@ export class Player {
     this._source(this.video.currentTime, false);
     this.root.classList.add('card');
     this.vrGroup.visible = true;
-    this.vrCap.m.position.set(0, -.42, -1.5); this.vrCap.m.lookAt(0, 0, 0);
+    this.vrCap.m.position.set(0, -.62, -1.5); this.vrCap.m.lookAt(0, 0, 0);
     this.reticle.m.visible = false;
     this.cbStart = 0; this.gyroOff = undefined;
     this._drawButtons(); this._drawCap(this.el.cap.textContent);
