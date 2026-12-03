@@ -1,28 +1,38 @@
 // 수업 모드: 선생님 화면이 학생 화면을 이끈다 (영상 선택 · 재생/멈춤 · 재생 위치 · 바라볼 곳 · 조작 잠금)
-// PeerJS(WebRTC 데이터 채널). 영상은 각자 기기에서 재생하고, 선생님의 "상태"만 주고받는다.
-// 선생님: 주소 끝에 ?teacher 또는 '선생님께'의 [수업 모드 시작]   학생: ?room=1234 (QR) 또는 [수업 참여]
-const PREFIX = 'sand-adventure-room-';
+// 공개 MQTT 중계 서버(WebSocket, https와 같은 방식)를 거친다. 기기끼리 직접 잇지 않으므로
+// 공유기의 기기 간 차단(AP 격리)이나 NAT와 상관없이 연결된다. 영상은 각자 기기에서 재생하고 "상태"만 주고받는다.
+// 선생님: ?teacher 또는 '선생님께'의 [수업 모드 시작]   학생: ?room=1234 (QR) 또는 ?join
+const BROKERS = ['wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081'];
+const ROOT = 'sand-adventure-vr/k7q2/';
 const $ = s => document.querySelector(s);
 const player = () => $('#player')?.player || null;
 const onStation = () => /^#\/\d/.test(location.hash);
 const ss = { get: k => { try { return sessionStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { sessionStorage.setItem(k, v); } catch { /* 무시 */ } } };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => Math.random().toString(36).slice(2, 10);
 
 let libs;
 function loadLibs() {
   if (libs) return libs;
   const add = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
-  libs = Promise.all([add('lib/peerjs.min.js'), add('lib/qrcode-generator.js')]);
+  libs = Promise.all([add('lib/mqtt.min.js'), add('lib/qrcode-generator.js')]);
   return libs;
 }
+
+// 중계 서버 하나에 연결 (끊기면 스스로 다시 연결)
+function client(url, opts = {}) {
+  return mqtt.connect(url, { clientId: 'sa-' + uid(), keepalive: 30, connectTimeout: 8000, reconnectPeriod: 2500, clean: true, ...opts });
+}
+const pub = (c, topic, obj, retain = false) => { if (c.connected) c.publish(topic, obj == null ? '' : JSON.stringify(obj), { qos: 0, retain }); };
 
 function el(html) { const d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstElementChild; }
 
 // ============================================================ 선생님
-const T = { peer: null, conns: new Map(), code: '', lock: false, timer: 0, hooked: null };
+const T = { clients: [], studs: new Map(), code: '', lock: false, timer: 0, hooked: null, on: false };
 
 async function startTeacher() {
-  if (T.peer) { $('#cls-t')?.classList.remove('min'); return; }
+  if (T.on) { $('#cls-t')?.classList.remove('min'); return; }
+  T.on = true;
   await loadLibs();
   const panel = el(`
     <aside id="cls-t" class="cls-panel" aria-label="수업 모드 (선생님)">
@@ -52,44 +62,37 @@ async function startTeacher() {
 
 const randomCode = () => String(Math.floor(1000 + Math.random() * 9000));
 
-function openRoom(code, tries = 0) {
-  T.code = code;
-  const peer = T.peer = new Peer(PREFIX + code, { debug: 0 });
-  const help = $('#cls-t .cls-help');
-  if (help && tries) help.textContent = `방을 여는 중… (${tries + 1}번째 시도)`;
-  clearTimeout(T.openTimer);
-  T.openTimer = setTimeout(() => {                         // 연결 서버가 늦으면 새 번호로 다시
-    if (peer.open || T.peer !== peer) return;
-    peer.destroy(); openRoom(randomCode(), tries + 1);
-  }, 8000);
-  peer.on('open', () => {
-    clearTimeout(T.openTimer);
-    if (help) help.textContent = '이 화면에서 영상을 고르고 재생하면 학생 화면이 똑같이 따라와요.';
-    ss.set('cls-code', code);
-    const url = `${location.origin}${location.pathname}?room=${code}`;
-    const p = $('#cls-t');
-    p.querySelector('.cls-code').textContent = code;
-    p.querySelector('.cls-join').innerHTML = `학생: QR을 찍거나 <b>${esc(location.host + location.pathname)}</b> 에서 [수업 참여] → <b>${code}</b>`;
-    const qr = qrcode(0, 'M'); qr.addData(url); qr.make();
-    p.querySelector('.cls-qr').innerHTML = qr.createSvgTag({ cellSize: 3, margin: 2, scalable: true });
-    p.classList.add('on');
-  });
-  peer.on('connection', c => {
-    c.on('open', () => { T.conns.set(c, { name: '' }); roster(); c.send(state()); });
-    c.on('data', d => { if (d?.type === 'hello') { T.conns.set(c, { name: String(d.name || '').slice(0, 20) }); roster(); } });
-    const gone = () => { T.conns.delete(c); roster(); };
-    c.on('close', gone); c.on('error', gone);
-  });
-  peer.on('disconnected', () => { try { peer.reconnect(); } catch { /* 무시 */ } });
-  peer.on('error', e => {
-    if (e.type === 'unavailable-id') { clearTimeout(T.openTimer); peer.destroy(); openRoom(randomCode(), tries + 1); }
-    else if (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error') $('#cls-t .cls-help').textContent = '연결 서버에 닿지 못했어요. 인터넷 연결을 확인해 주세요.';
+function openRoom(code) {
+  T.code = code; ss.set('cls-code', code);
+  const base = ROOT + code, p = $('#cls-t');
+  const url = `${location.origin}${location.pathname}?room=${code}`;
+  p.querySelector('.cls-code').textContent = code;
+  p.querySelector('.cls-join').innerHTML = `학생: 이 QR을 찍으면 바로 연결돼요. 또는 <b>${esc(location.host + location.pathname)}?join</b> 에서 <b>${code}</b> 입력`;
+  const qr = qrcode(0, 'M'); qr.addData(url); qr.make();
+  p.querySelector('.cls-qr').innerHTML = qr.createSvgTag({ cellSize: 3, margin: 2, scalable: true });
+  const help = p.querySelector('.cls-help');
+  help.textContent = '중계 서버에 연결하는 중…';
+  T.clients = BROKERS.map(u => {                        // 학생이 어느 서버에 붙어도 되도록 모든 서버에 보낸다
+    const c = client(u);
+    c.on('connect', () => {
+      c.subscribe(base + '/p/+');
+      pub(c, base + '/state', state(), true);
+      p.classList.add('on');
+      help.textContent = '이 화면에서 영상을 고르고 재생하면 학생 화면이 똑같이 따라와요.';
+    });
+    c.on('message', (topic, buf) => {
+      const id = topic.split('/').pop(), txt = buf.toString();
+      if (!txt) T.studs.delete(id); else { try { T.studs.set(id, JSON.parse(txt)); } catch { /* 무시 */ } }
+      roster();
+    });
+    c.on('offline', () => { if (!T.clients.some(x => x.connected)) { p.classList.remove('on'); help.textContent = '중계 서버와 연결이 끊겼어요. 다시 연결하는 중…'; } });
+    return c;
   });
 }
 
 function roster() {
   const p = $('#cls-t'); if (!p) return;
-  const list = [...T.conns.values()];
+  const list = [...T.studs.values()];
   p.querySelector('.cls-n').textContent = `학생 ${list.length}명`;
   p.querySelector('.cls-list').innerHTML = list.map((s, i) => `<li>${esc(s.name || `학생 ${i + 1}`)}</li>`).join('');
 }
@@ -103,10 +106,17 @@ function hookPlayer() {                                 // 선생님이 직접 �
 
 function state() {
   const pl = player(), v = pl?.video;
-  return { type: 'state', hash: location.hash || '#/', playing: !!(v && onStation() && !v.paused), t: v ? v.currentTime : 0, lock: T.lock };
+  return { type: 'state', hash: location.hash || '#/', playing: !!(v && onStation() && !v.paused), t: v ? v.currentTime : 0, lock: T.lock, ts: Date.now() };
 }
 
-function broadcast(msg = state()) { for (const c of T.conns.keys()) if (c.open) c.send(msg); }
+function broadcast(msg = state()) {
+  if (T.ending && msg.type !== 'end') return;
+  const base = ROOT + T.code;
+  for (const c of T.clients) {
+    if (msg.type === 'look') pub(c, base + '/cmd', msg);
+    else pub(c, base + '/state', msg, true);              // 남겨 두기(retain): 늦게 들어온 학생도 바로 지금 상태를 받는다
+  }
+}
 
 function teacherAction(a) {
   const pl = player(), v = pl?.video;
@@ -120,63 +130,73 @@ function teacherAction(a) {
 }
 
 function endTeacher() {
-  broadcast({ type: 'end' });
-  setTimeout(() => { T.peer?.destroy(); T.peer = null; T.conns.clear(); clearInterval(T.timer); $('#cls-t')?.remove(); }, 300);
+  clearInterval(T.timer); T.ending = true;
+  broadcast({ type: 'end', ts: Date.now() });
+  setTimeout(() => { for (const c of T.clients) c.end(); T.clients = []; T.studs.clear(); T.on = false; T.ending = false; clearInterval(T.timer); $('#cls-t')?.remove(); }, 600);
 }
 
 // ============================================================ 학생
-const S = { peer: null, conn: null, code: '', name: '', last: null, retry: 0, ended: false };
+const S = { c: null, id: uid(), code: '', name: '', last: null, ended: false, ok: false };
 
 function joinDialog(code = '') {
   if ($('#cls-join')) return;
+  document.body.classList.add('cls-student');
   const d = el(`
-    <div id="cls-join" class="cls-modal" role="dialog" aria-modal="true" aria-labelledby="clsJH">
+    <div id="cls-join" class="cls-entry" role="dialog" aria-modal="true" aria-labelledby="clsJH">
       <form class="cls-card">
+        <div class="cls-logo">모래알의 대모험</div>
         <h2 id="clsJH">수업 참여</h2>
-        <label>방 번호<input name="code" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required value="${esc(code)}" placeholder="선생님 화면의 숫자 4개"></label>
-        <label>이름 (쓰지 않아도 돼요)<input name="name" maxlength="20" placeholder="예: 3번 김모래"></label>
-        <div class="cls-row"><button type="button" class="btn ghost cls-x">닫기</button><button class="btn">참여하기</button></div>
+        <label><span>방 번호</span><input name="code" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required value="${esc(code)}" placeholder="0000" autocomplete="off"></label>
+        <button class="btn cls-go">참여하기</button>
+        <p class="cls-sub">선생님 화면에 보이는 숫자 4개를 넣어요</p>
       </form>
     </div>`);
   document.body.appendChild(d);
-  d.querySelector('.cls-x').onclick = () => d.remove();
   d.querySelector('form').onsubmit = e => {
     e.preventDefault();
-    const f = new FormData(e.target);
-    S.code = String(f.get('code')).trim(); S.name = String(f.get('name') || '').trim();
+    S.code = String(new FormData(e.target).get('code')).trim();
     d.remove();
     const v = player()?.video;                          // 이 눌림으로 재생 권한을 미리 얻어 둔다 (iPhone)
     if (v && v.paused) v.play().then(() => { if (!S.last?.playing) v.pause(); }).catch(() => {});
+    waiting(true, '연결하는 중…', '잠시만 기다려 주세요');
     connectStudent();
   };
-  d.querySelector(code ? '[name=name]' : '[name=code]').focus();
+  if (!code) d.querySelector('[name=code]').focus();
+}
+
+function waiting(on, h = '연결됐어요!', sub = '선생님이 영상을 고를 때까지 기다려 주세요') {   // 선생님이 영상을 고르기 전 / 영상 밖에 있을 때
+  let w = $('#cls-wait');
+  if (on && !w) { w = el('<div id="cls-wait" class="cls-entry"><div class="cls-card"><div class="cls-logo">모래알의 대모험</div><h2></h2><p class="cls-sub"></p></div></div>'); document.body.appendChild(w); }
+  if (on) { w.querySelector('h2').textContent = h; w.querySelector('.cls-sub').textContent = sub; }
+  if (!on && w) w.remove();
 }
 
 async function connectStudent() {
   await loadLibs();
   badge('선생님과 연결하는 중…', 'wait');
   S.ended = false;
-  if (!S.peer || S.peer.destroyed) {
-    S.peer = new Peer({ debug: 0 });
-    S.peer.on('error', e => { if (e.type === 'peer-unavailable') { badge(`${S.code}번 방을 찾지 못했어요`, 'bad'); retry(); } else if (e.type !== 'unavailable-id') { badge('연결이 끊겼어요 · 다시 연결 중', 'bad'); retry(); } });
-    S.peer.on('disconnected', () => { try { S.peer.reconnect(); } catch { /* 무시 */ } });
-    await new Promise(ok => S.peer.on('open', ok));
-  }
-  const c = S.conn = S.peer.connect(PREFIX + S.code, { reliable: true });
-  c.on('open', () => { S.retry = 0; c.send({ type: 'hello', name: S.name }); badge(`${S.code}번 수업 · 선생님 화면을 따라가요`, 'ok'); });
-  c.on('data', apply);
-  c.on('close', () => { if (!S.ended) { badge('연결이 끊겼어요 · 다시 연결 중', 'bad'); retry(); } });
-}
-
-function retry() {
-  if (S.ended) return;
-  clearTimeout(S.rt);
-  S.rt = setTimeout(() => { if (!S.conn?.open) connectStudent(); }, Math.min(10000, 2000 + 1000 * S.retry++));
+  const base = ROOT + S.code, me = base + '/p/' + S.id;
+  let i = 0;
+  const go = () => {
+    const c = S.c = client(BROKERS[i], { will: { topic: me, payload: '', retain: true, qos: 0 } });
+    const fail = setTimeout(() => { if (!c.connected && S.c === c && BROKERS.length > 1) { c.end(true); i = (i + 1) % BROKERS.length; go(); } }, 9000);
+    c.on('connect', () => {
+      clearTimeout(fail);
+      c.subscribe([base + '/state', base + '/cmd']);
+      pub(c, me, { name: S.name || '' }, true);
+      badge(`${S.code}번 수업에 연결됨`, 'ok');
+      clearTimeout(S.nf); S.nf = setTimeout(() => { if (!S.fresh) { waiting(true, `${S.code}번 수업을 찾고 있어요`, '방 번호가 맞는지, 선생님이 수업 모드를 켰는지 확인해 주세요'); } }, 6000);
+    });
+    c.on('message', (topic, buf) => { const txt = buf.toString(); if (!txt) return; try { apply(JSON.parse(txt)); } catch { /* 무시 */ } });
+    c.on('offline', () => { if (!S.ended) badge('연결이 끊겼어요 · 다시 연결 중', 'bad'); });
+  };
+  go();
+  addEventListener('pagehide', () => { if (S.c?.connected) S.c.publish(me, '', { retain: true }); });
 }
 
 function badge(text, kind) {
   let b = $('#cls-badge');
-  if (!b) { b = el('<button id="cls-badge" class="cls-badge" aria-live="polite"></button>'); document.body.appendChild(b); b.onclick = () => { if (kind === 'bad') connectStudent(); }; }
+  if (!b) { b = el('<button id="cls-badge" class="cls-badge" aria-live="polite"></button>'); document.body.appendChild(b); b.onclick = () => { if (b.dataset.k === 'bad') location.reload(); }; }
   b.textContent = text; b.dataset.k = kind || '';
 }
 
@@ -190,11 +210,20 @@ function needTap() {                                    // 자동 재생이 막�
 
 function apply(m) {
   if (!m || typeof m !== 'object') return;
-  if (m.type === 'end') { S.ended = true; setLock(false); badge('수업이 끝났어요 · 자유롭게 둘러보세요', 'ok'); S.conn?.close(); return; }
+  if (m.type === 'end') {
+    if (Date.now() - (m.ts || 0) > 120000) return;       // 예전 수업이 남긴 끝 표시는 무시
+    S.ended = true; setLock(false); waiting(false); document.body.classList.remove('cls-student'); badge('수업이 끝났어요 · 자유롭게 둘러보세요', 'ok'); S.c?.end(); return;
+  }
   if (m.type === 'look') { lookAt(m.lon, m.lat); return; }
   if (m.type !== 'state') return;
+  if (S.ended) return;
+  if (Date.now() - (m.ts || 0) > 120000) return;         // 오래된 상태(다른 날 같은 번호)는 무시
+  S.fresh = true;
   S.last = m;
   setLock(!!m.lock);
+  const isEp = /^#\/\d/.test(m.hash);
+  waiting(!isEp);                                       // 선생님이 영상 밖(첫 화면 등)에 있으면 기다림 화면
+  if (!isEp) { player()?.video?.pause(); return; }
   if ((location.hash || '#/') !== m.hash) { location.hash = m.hash; return; }   // 영상이 바뀌면 다음 상태에서 맞춘다
   const pl = player(), v = pl?.video;
   if (!v || !onStation() || v.readyState < 1) return;
@@ -225,11 +254,11 @@ function lookAt(lon, lat) {
 function init() {
   const q = new URLSearchParams(location.search);
   if (q.has('teacher')) startTeacher();
-  else if (q.get('room')) joinDialog(q.get('room').replace(/\D/g, '').slice(0, 4));
+  else if (q.get('room') || q.has('join')) joinDialog((q.get('room') || '').replace(/\D/g, '').slice(0, 4));
   $('#classStart')?.addEventListener('click', startTeacher);
   $('#classJoin')?.addEventListener('click', e => { e.preventDefault(); joinDialog(); });
   // 영상이 바뀐 뒤 마지막 상태를 다시 맞추기
-  addEventListener('hashchange', () => setTimeout(() => { if (S.last && S.conn?.open) apply(S.last); }, 900));
-  setInterval(() => { if (S.last && S.conn?.open) apply(S.last); }, 1500);
+  addEventListener('hashchange', () => setTimeout(() => { if (S.last && S.c?.connected) apply(S.last); }, 900));
+  setInterval(() => { if (S.last && S.c?.connected) apply(S.last); }, 1500);
 }
 if (document.readyState === 'loading') addEventListener('DOMContentLoaded', init); else init();

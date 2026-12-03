@@ -1,2 +1,2 @@
-PeerJS 1.5.4 (lib/peerjs.min.js) — MIT License, https://github.com/peers/peerjs
+MQTT.js 5.10.1 (lib/mqtt.min.js) — MIT License, https://github.com/mqttjs/MQTT.js
 qrcode-generator 1.4.4 (lib/qrcode-generator.js) — MIT License, Copyright (c) 2009 Kazuhiko Arase, https://github.com/kazuhikoarase/qrcode-generator

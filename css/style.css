@@ -226,3 +226,18 @@ dialog canvas { width: 100%; height: auto; margin: 14px 0; border-radius: 16px; 
 /* 잠금: 학생이 다른 영상으로 가거나 재생을 건드리지 못하게 (둘러보기·카드보드·전체 화면은 그대로) */
 .cls-locked #pills, .cls-locked #modes, .cls-locked .pn, .cls-locked .top nav, .cls-locked #endcard, .cls-locked .st-eq { display: none !important; }
 .cls-locked .p-bar .b-play, .cls-locked .p-bar .b-seek, .cls-locked .p-big { opacity: .35; pointer-events: none; }
+/* 학생 수업 화면: 연결 화면 → 선생님이 띄운 영상만 */
+.cls-entry { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 20px; background: radial-gradient(120% 90% at 50% 0%, #22307a 0%, #0b1440 60%); }
+.cls-entry .cls-card { text-align: center; gap: 16px; padding: 30px 26px 24px; width: min(360px, 100%); }
+.cls-logo { font: 18px var(--head); color: var(--sub); }
+.cls-entry h2 { font-size: 34px; }
+.cls-entry label span { font-size: 17px; color: var(--sub); }
+.cls-entry input[name=code] { font: 54px var(--head); letter-spacing: .25em; text-align: center; padding: 10px 0 8px 14px; }
+.cls-go { width: 100%; font-size: 26px; padding: 18px; }
+.cls-sub { margin: 0; color: var(--sub); font-size: 15px; }
+.cls-student .top nav, .cls-student #home, .cls-student .st-info, .cls-student #pills, .cls-student #modes, .cls-student #endcard, .cls-student .bottom, .cls-student .skip { display: none !important; }
+.cls-student #station { padding-top: 6px; }
+.cls-student .stage-wrap { max-width: none; }
+.cls-entry { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+.cls-entry .cls-card, .cls-card input { box-sizing: border-box; min-width: 0; }
+.cls-card input { width: 100%; }
